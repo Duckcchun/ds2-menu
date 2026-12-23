@@ -6,7 +6,7 @@ const won = n => n.toLocaleString('ko-KR')+'원', price = i => window.PRICES[i],
 const cost = ids => { const no = ids.filter(i=>!price(i)).length, s = ids.reduce((a,i)=>a+(price(i)||0),0); return (s||!no ? won(s) : '')+(no ? `${s?' + ':''}가격 확인 필요 ${no}개` : ''); };
 const known = ids => ids.reduce((a,i)=>a+(price(i)||0),0), limit = n => n*CONFIG.support, isOver = (ids,n) => known(ids)>limit(n); // 지원 금액을 넘으면 주문 전체가 사비
 const pic = m => `<img src="${esc(m.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
-let roster = [], people = S.ls.get('mo_people', []), sure = false;
+let roster = [], people = [], sent = S.ls.get('mo_sent', []), sure = false;
 let pick = S.ls.get('mo_pick', []).filter(i=>byId.has(i)), sel = new Set(), page = 1, passing = false, isOpen = true, timer, adminBusy = false;
 const SIZE = 20, cats = [...new Set(M.map(m=>m.c))];
 const box = (v,on,t) => `<label class="checkbox"><input type="checkbox" value="${esc(v)}" ${on?'checked':''}><span class="mark"></span>${esc(t)}</label>`;
@@ -19,8 +19,10 @@ function list(){
   const from = Math.max(1, Math.min(page-3, last-6)), P = (p,t,on) => `<button data-p="${p}" ${on?'aria-current="page"':''}>${t}</button>`;
   $('pages').innerHTML = last<2 ? '' : P(1,'처음') + Array.from({length:Math.min(7,last)},(_,i)=>from+i).map(p=>P(p,p,p===page)).join('') + P(Math.min(last,page+1),'다음') + P(last,'마지막');
 }
+function tip(){ $('tip').hidden = !$('admin').hidden || (!pick.length && $('filter').getBoundingClientRect().top<innerHeight*.6); $('tip').textContent = pick.length ? `${pick.length}개 골랐어요. 눌러서 제출하세요` : '메뉴 고르러 가기'; }
+addEventListener('scroll', tip, {passive:true});
 function bar(){ S.ls.set('mo_pick', pick); $('quick').hidden = !$('admin').hidden; $('quick').classList.toggle('on', !!pick.length); $('quickText').textContent = pick.length ? `주문 ${pick.length}` : 'QUICK';
-  $('tip').hidden = !pick.length || !$('admin').hidden; $('tip').textContent = `${pick.length}개 골랐어요. 눌러서 제출하세요`;
+  tip();
   document.querySelectorAll('#list li[data-id]').forEach(l=>l.querySelector('.card').setAttribute('aria-pressed', pick.includes(l.dataset.id))); }
 function detail(li){ document.querySelector('.modal')?.remove(); const m=byId.get(li.dataset.id);
   li.insertAdjacentHTML('beforeend', `<div class="modal" role="dialog" aria-label="${esc(m.n)}"><div class="up"><button class="mx" aria-label="닫기"></button><h3>${esc(m.n)}</h3><p class="en">${esc(m.e)}</p><p><strong>${ptext(m.id)}</strong></p><p>${m.v.map(esc).join('<br>')}</p><p>${esc(m.d)}</p><p class="al">${esc(m.a)}</p></div><ul>${m.u.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`); li.querySelector('.mx').focus({preventScroll:true}); }
@@ -28,8 +30,10 @@ function cart(){ $('sheetTitle').textContent = passing ? '이번엔 안 마셔�
   $('cart').innerHTML = passing ? '' : [...new Set(pick)].map(i=>`<li>${pic(byId.get(i))}<span>${nm(byId.get(i))}<em>${ptext(i)}</em></span><div class="qty"><button type="button" data-id="${esc(i)}" data-d="-1" aria-label="${esc(byId.get(i).n)} 하나 빼기">−</button><b>${pick.filter(x=>x===i).length}</b><button type="button" data-id="${esc(i)}" data-d="1" aria-label="${esc(byId.get(i).n)} 하나 더하기">+</button></div></li>`).join(''); }
 function who(){ $('who').innerHTML = roster.map(n=>`<button type="button" aria-pressed="${people.includes(n)}">${esc(n)}</button>`).join('') || '<p>이름을 불러오는 중이에요…</p>'; }
 function sumUp(){ const n = people.length, o = !!n && isOver(pick,n); $('sum').classList.toggle('over', o); $('sum').innerHTML = passing ? '' : `예상 금액 ${cost(pick)}<small>${n ? `${n}명 지원 금액 ${won(limit(n))}${o ? ' · <b>사비 구매</b>' : ''}` : `1명당 ${won(CONFIG.support)}까지 지원돼요`}</small>`; }
+function again(){ const a=people.filter(n=>sent.includes(n)); $('dup').textContent = a.length ? `${a.join(', ')}님은 이 기기에서 제출한 적이 있어요. 다시 제출하면 전 주문은 지워지고 이번 주문으로 바뀌어요.` : ''; }
+const fail = t => { $('err').textContent=t; $('err').scrollIntoView({block:'center'}); };
 async function names(){ try{ roster = await S.roster(); people = roster.filter(n=>people.includes(n)); who(); sumUp(); }catch{ $('who').innerHTML='<p>이름을 불러오지 못했어요. 창을 닫았다가 다시 열어 주세요.</p>'; } }
-function sheet(p){ passing = p; $('err').textContent = isOpen ? '' : '주문이 마감됐어요.'; $('send').disabled = !isOpen; cart(); who(); sumUp(); if(!roster.length) names(); $('sheet').showModal(); }
+function sheet(p){ passing = p; $('err').textContent = isOpen ? '' : '주문이 마감됐어요.'; $('send').disabled = !isOpen; cart(); who(); sumUp(); again(); if(!roster.length) names(); $('sheet').showModal(); }
 const pressIn = (id,f) => $(id).addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) f(b); });
 $('cats').addEventListener('change', e=>{ const v=e.target.value; v ? (sel.has(v)?sel.delete(v):sel.add(v)) : sel.clear(); if(sel.size===cats.length) sel.clear(); page=1; filters(); list(); });
 $('q').addEventListener('input', ()=>{page=1;list()});
@@ -45,20 +49,20 @@ $('nav').addEventListener('click', e=>{ const b=e.target.closest('[data-go]'); i
 addEventListener('keydown', e=>{ if(e.key==='Escape'){ nav(false); document.querySelector('.modal')?.remove(); } });
 $('tip').onclick = $('quick').onclick = ()=> pick.length ? sheet(false) : $('filter').scrollIntoView();
 pressIn('cart', b=>{ const {id:i,d}=b.dataset; pick.splice(pick.indexOf(i), d==='1'?0:1, ...(d==='1'?[i]:[])); bar(); if(!pick.length) return $('sheet').close(); cart(); sumUp(); [...$('cart').querySelectorAll('button')].find(x=>x.dataset.id===i&&x.dataset.d===d)?.focus(); });
-pressIn('who', b=>{ const n=b.textContent, on=!people.includes(n); if(!roster.includes(n)) return; people = roster.filter(x=>x===n ? on : people.includes(x)); b.setAttribute('aria-pressed', on); $('err').textContent=''; sumUp(); });
+pressIn('who', b=>{ const n=b.textContent, on=!people.includes(n); if(!roster.includes(n)) return; people = roster.filter(x=>x===n ? on : people.includes(x)); b.setAttribute('aria-pressed', on); $('err').textContent=''; sumUp(); again(); });
 $('pass').onclick = ()=>sheet(true); $('close').onclick = ()=>$('sheet').close(); $('again').onclick = ()=>$('done').close();
 $('overBack').onclick = ()=>$('over').close(); $('overGo').onclick = ()=>{ $('over').close(); sure=true; $('form').requestSubmit(); };
 const why = e => ({ closed:'주문이 마감됐어요.', name_taken:'고른 사람 중에 다른 기기에서 이미 제출한 사람이 있어요. 바꾸려면 취합하는 사람에게 기존 주문을 지워 달라고 해 주세요.', partial:'여러 명이 같이 제출한 주문이에요. 그때 고른 사람을 모두 골라서 다시 제출해 주세요.' })[e.message] || '제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 $('form').addEventListener('submit', async e=>{ e.preventDefault(); const agreed=sure, n=people.length; sure=false;
-  if(!n){ $('err').textContent='이름을 골라 주세요.'; return; }
-  if(!passing && pick.length>n*CONFIG.max){ $('err').textContent=`한 사람당 ${CONFIG.max}개까지 주문할 수 있어요.`; return; }
+  if(!n){ return fail('이름을 골라 주세요.'); }
+  if(!passing && pick.length>n*CONFIG.max){ return fail(`한 사람당 ${CONFIG.max}개까지 주문할 수 있어요.`); }
   const own = !passing && isOver(pick,n);
   if(own && !agreed){ $('overText').innerHTML=`${n}명 지원 금액은 ${won(limit(n))}인데<br>고른 메뉴는 ${won(known(pick))}이에요.<br>지원 금액을 넘으면 사비로 구매해야 해요.<br>이대로 주문할까요?`; $('over').showModal(); return; }
   $('send').disabled=true; $('send').textContent='제출 중…'; $('err').textContent='';
-  try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(people, items, passing?'':$('note').value.trim()); S.ls.set('mo_people',people);
+  try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(people, items, passing?'':$('note').value.trim()); sent=[...new Set([...sent,...people])]; S.ls.set('mo_sent',sent);
     $('doneTitle').textContent=`${people.join(', ')}님, 제출됐어요`; $('doneText').textContent=(items.length?tally(items.map(label)):'이번엔 안 마시는 걸로 적어 뒀어요')+(own?' · 사비 구매':'')+' · 바꾸려면 같은 기기에서 같은 이름을 골라 다시 제출하세요.';
-    pick=[]; $('note').value=''; bar(); $('sheet').close(); $('done').showModal();
-  } catch(x){ $('err').textContent=why(x) } finally { $('send').disabled=false; $('send').textContent='제출하기' } });
+    pick=[]; people=[]; $('note').value=''; bar(); $('sheet').close(); $('done').showModal();
+  } catch(x){ fail(why(x)) } finally { $('send').disabled=false; $('send').textContent='제출하기' } });
 
 /* 취합 화면: 주소 끝이 #admin 또는 #admin-<열쇠> */
 const key = () => location.hash.slice(7);
