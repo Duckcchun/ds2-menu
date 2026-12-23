@@ -6,8 +6,9 @@ window.Store = (() => {
     const r = await fetch(`${C.url}/rest/v1/rpc/${fn}`, { method:'POST', headers:{ apikey:C.key, 'Content-Type':'application/json' }, body:JSON.stringify(args) });
     const j = await r.json().catch(()=>null); if (!r.ok) throw Error(j?.message || 'network'); return j; };
   const demo = !C.url || location.hostname==='localhost', TEST = Array.from({length:18},(_,i)=>'시험'+String(i+1).padStart(2,'0')), rows = () => ls.get('mo_demo', []).filter(x=>x.people), open = () => ls.get('mo_open', true);
-  const spendOf = o => { const p = o.items.map(i=>window.PRICES[i.id]), c = p.reduce((a,b)=>a+(b||0),0), b = o.people.length*C.support; return !p.length ? 0 : o.self ? b : p.every(Boolean) ? c : Math.max(c,b); };
-  const view = o => ({ ...o, spend:spendOf(o), pass:!o.items.length, own:!!o.self }), knownOf = o => o.items.reduce((a,i)=>a+(window.PRICES[i.id]||0),0);
+  const pr = i => window.PRICES[i.id] && window.PRICES[i.id]+(i.s||0)*C.shot;
+  const spendOf = o => { const p = o.items.map(pr), c = p.reduce((a,b)=>a+(b||0),0), b = o.people.length*C.support; return !p.length ? 0 : o.self ? b : p.every(Boolean) ? c : Math.max(c,b); };
+  const view = o => ({ ...o, spend:spendOf(o), pass:!o.items.length, own:!!o.self }), knownOf = o => o.items.reduce((a,i)=>a+(pr(i)||0),0);
   const totals = a => a.map(view).reduce((t,o)=>{ t.spend+=o.spend; t[o.pass?'pass':'eat']+=o.people.length; return t; }, { spend:0, eat:0, pass:0 });
   const limitOf = (t,n,floor) => { const x = Math.max(0,t.pass-C.spare), s = t.eat+x, h = Math.max(C.head,s+n); return Math.min(Math.max(Math.floor((h*C.support-t.spend-x*C.support)/(h-s))*n, floor), n*(C.support+C.extra)); };
   const floorOf = (rep,people) => people.length*C.support - rep.filter(o=>!o.pass).reduce((s,o)=>s+Math.trunc((o.people.length*C.support-o.spend)*o.people.filter(p=>people.includes(p)).length/o.people.length),0);
