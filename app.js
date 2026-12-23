@@ -4,10 +4,13 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c=>`&#${c.charCodeAt(0)};`), 
 const nm = m => (m.t ? `<span class="${m.t==='HOT'?'HOTt':'ICEt'}">${m.t==='HOT'?'HOT':'ICE'}</span> ` : '') + esc(m.n);
 const won = n => n.toLocaleString('ko-KR')+'원', price = i => window.PRICES[i], ptext = i => price(i) ? won(price(i)) : '가격 확인 필요';
 const cost = ids => { const no = ids.filter(i=>!price(i)).length, s = ids.reduce((a,i)=>a+(price(i)||0),0); return (s||!no ? won(s) : '')+(no ? `${s?' + ':''}가격 확인 필요 ${no}개` : ''); };
+const known = ids => ids.reduce((a,i)=>a+(price(i)||0),0), limit = n => n*CONFIG.support, isOver = (ids,n) => known(ids)>limit(n); // 지원 금액을 넘으면 주문 전체가 사비
 const pic = m => `<img src="${esc(m.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+let roster = [], people = S.ls.get('mo_people', []), sure = false;
 let pick = S.ls.get('mo_pick', []).filter(i=>byId.has(i)), sel = new Set(), page = 1, passing = false, isOpen = true, timer, adminBusy = false;
 const SIZE = 20, cats = [...new Set(M.map(m=>m.c))];
 const box = (v,on,t) => `<label class="checkbox"><input type="checkbox" value="${esc(v)}" ${on?'checked':''}><span class="mark"></span>${esc(t)}</label>`;
+const tally = a => [...new Set(a)].map(x=>{ const c=a.filter(y=>y===x).length; return c>1 ? `${x} ×${c}` : x; }).join(', ');
 function filters(){ $('cats').innerHTML = box('', !sel.size, '전체 상품보기') + cats.map(c=>box(c, sel.has(c), c)).join(''); }
 function list(){
   const q = $('q').value.replace(/\s/g,'').toLowerCase();
@@ -22,16 +25,18 @@ function bar(){ S.ls.set('mo_pick', pick); $('quick').hidden = !$('admin').hidde
 function detail(li){ document.querySelector('.modal')?.remove(); const m=byId.get(li.dataset.id);
   li.insertAdjacentHTML('beforeend', `<div class="modal" role="dialog" aria-label="${esc(m.n)}"><div class="up"><button class="mx" aria-label="닫기"></button><h3>${esc(m.n)}</h3><p class="en">${esc(m.e)}</p><p><strong>${ptext(m.id)}</strong></p><p>${m.v.map(esc).join('<br>')}</p><p>${esc(m.d)}</p><p class="al">${esc(m.a)}</p></div><ul>${m.u.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`); li.querySelector('.mx').focus({preventScroll:true}); }
 function cart(){ $('sheetTitle').textContent = passing ? '이번엔 안 마셔요' : '주문 확인'; $('note').hidden = document.querySelector('label[for=note]').hidden = passing;
-  $('cart').innerHTML = passing ? '' : pick.map(i=>`<li>${pic(byId.get(i))}<span>${nm(byId.get(i))}<em>${ptext(i)}</em></span><button type="button" class="del" data-id="${esc(i)}">빼기</button></li>`).join(''); }
-function sumUp(){ $('sum').textContent = passing ? '' : `예상 금액 ${cost(pick)}`; }
-function sheet(p){ passing = p; $('err').textContent = isOpen ? '' : '주문이 마감됐어요.'; $('send').disabled = !isOpen; $('name').value ||= S.ls.get('mo_name',''); cart(); sumUp(); $('sheet').showModal(); }
+  $('cart').innerHTML = passing ? '' : [...new Set(pick)].map(i=>`<li>${pic(byId.get(i))}<span>${nm(byId.get(i))}<em>${ptext(i)}</em></span><div class="qty"><button type="button" data-id="${esc(i)}" data-d="-1" aria-label="${esc(byId.get(i).n)} 하나 빼기">−</button><b>${pick.filter(x=>x===i).length}</b><button type="button" data-id="${esc(i)}" data-d="1" aria-label="${esc(byId.get(i).n)} 하나 더하기">+</button></div></li>`).join(''); }
+function who(){ $('who').innerHTML = roster.map(n=>`<button type="button" aria-pressed="${people.includes(n)}">${esc(n)}</button>`).join('') || '<p>이름을 불러오는 중이에요…</p>'; }
+function sumUp(){ const n = people.length, o = !!n && isOver(pick,n); $('sum').classList.toggle('over', o); $('sum').innerHTML = passing ? '' : `예상 금액 ${cost(pick)}<small>${n ? `${n}명 지원 금액 ${won(limit(n))}${o ? ' · <b>사비 구매</b>' : ''}` : `1명당 ${won(CONFIG.support)}까지 지원돼요`}</small>`; }
+async function names(){ try{ roster = await S.roster(); people = roster.filter(n=>people.includes(n)); who(); sumUp(); }catch{ $('who').innerHTML='<p>이름을 불러오지 못했어요. 창을 닫았다가 다시 열어 주세요.</p>'; } }
+function sheet(p){ passing = p; $('err').textContent = isOpen ? '' : '주문이 마감됐어요.'; $('send').disabled = !isOpen; cart(); who(); sumUp(); if(!roster.length) names(); $('sheet').showModal(); }
 const pressIn = (id,f) => $(id).addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) f(b); });
 $('cats').addEventListener('change', e=>{ const v=e.target.value; v ? (sel.has(v)?sel.delete(v):sel.add(v)) : sel.clear(); if(sel.size===cats.length) sel.clear(); page=1; filters(); list(); });
 $('q').addEventListener('input', ()=>{page=1;list()});
 pressIn('pages', b=>{ page=+b.dataset.p; list(); $('filter').scrollIntoView(); });
 $('list').addEventListener('click', e=>{ const li=e.target.closest('#list > li[data-id]'); if(!li) return;
   if(e.target.closest('.mx')) return li.querySelector('.modal').remove(); if(e.target.closest('.modal')) return; if(e.target.closest('.info')) return detail(li);
-  if(!e.target.closest('.card')) return; const i=li.dataset.id; if(pick.includes(i)) pick=pick.filter(x=>x!==i); else if(pick.length<CONFIG.max) pick.push(i); else { $('tip').textContent=`한 사람당 ${CONFIG.max}개까지 고를 수 있어요`; return; } bar(); });
+  if(!e.target.closest('.card')) return; const i=li.dataset.id; pick.includes(i) ? pick=pick.filter(x=>x!==i) : pick.push(i); bar(); });
 const nav = v => $('nav').classList.toggle('on', v);
 $('menuOpen').onclick = ()=>nav(true); $('menuClose').onclick = ()=>nav(false);
 $('nav').addEventListener('click', e=>{ const b=e.target.closest('[data-go]'); if(!b) return; nav(false); const g=b.dataset.go;
@@ -39,28 +44,36 @@ $('nav').addEventListener('click', e=>{ const b=e.target.closest('[data-go]'); i
   sel=new Set(g==='all'?[]:M.filter(m=>m.g===+g).map(m=>m.c)); page=1; filters(); list(); $('filter').scrollIntoView(); });
 addEventListener('keydown', e=>{ if(e.key==='Escape'){ nav(false); document.querySelector('.modal')?.remove(); } });
 $('tip').onclick = $('quick').onclick = ()=> pick.length ? sheet(false) : $('filter').scrollIntoView();
-pressIn('cart', b=>{ pick=pick.filter(x=>x!==b.dataset.id); bar(); pick.length ? (cart(), sumUp()) : $('sheet').close(); });
+pressIn('cart', b=>{ const {id:i,d}=b.dataset; pick.splice(pick.indexOf(i), d==='1'?0:1, ...(d==='1'?[i]:[])); bar(); if(!pick.length) return $('sheet').close(); cart(); sumUp(); [...$('cart').querySelectorAll('button')].find(x=>x.dataset.id===i&&x.dataset.d===d)?.focus(); });
+pressIn('who', b=>{ const n=b.textContent, on=!people.includes(n); if(!roster.includes(n)) return; people = roster.filter(x=>x===n ? on : people.includes(x)); b.setAttribute('aria-pressed', on); $('err').textContent=''; sumUp(); });
 $('pass').onclick = ()=>sheet(true); $('close').onclick = ()=>$('sheet').close(); $('again').onclick = ()=>$('done').close();
-const why = e => ({ closed:'주문이 마감됐어요.', name_taken:'이미 제출된 이름이에요. 다른 기기에서 냈거나 동명이인이면 이름 뒤에 표시를 붙여 주세요.' })[e.message] || '제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
-$('form').addEventListener('submit', async e=>{ e.preventDefault(); const name=$('name').value.trim().replace(/\s+/g,' '); if(!name){$('err').textContent='이름을 적어 주세요.';return}
+$('overBack').onclick = ()=>$('over').close(); $('overGo').onclick = ()=>{ $('over').close(); sure=true; $('form').requestSubmit(); };
+const why = e => ({ closed:'주문이 마감됐어요.', name_taken:'고른 사람 중에 다른 기기에서 이미 제출한 사람이 있어요. 바꾸려면 취합하는 사람에게 기존 주문을 지워 달라고 해 주세요.', partial:'여러 명이 같이 제출한 주문이에요. 그때 고른 사람을 모두 골라서 다시 제출해 주세요.' })[e.message] || '제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+$('form').addEventListener('submit', async e=>{ e.preventDefault(); const agreed=sure, n=people.length; sure=false;
+  if(!n){ $('err').textContent='이름을 골라 주세요.'; return; }
+  if(!passing && pick.length>n*CONFIG.max){ $('err').textContent=`한 사람당 ${CONFIG.max}개까지 주문할 수 있어요.`; return; }
+  const own = !passing && isOver(pick,n);
+  if(own && !agreed){ $('overText').innerHTML=`${n}명 지원 금액은 ${won(limit(n))}인데<br>고른 메뉴는 ${won(known(pick))}이에요.<br>지원 금액을 넘으면 사비로 구매해야 해요.<br>이대로 주문할까요?`; $('over').showModal(); return; }
   $('send').disabled=true; $('send').textContent='제출 중…'; $('err').textContent='';
-  try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(name, items, passing?'':$('note').value.trim()); S.ls.set('mo_name',name);
-    $('doneTitle').textContent=`${name}님, 제출됐어요`; $('doneText').textContent=(items.length?items.map(label).join(', '):'이번엔 안 마시는 걸로 적어 뒀어요')+' · 바꾸려면 같은 기기에서 같은 이름으로 다시 제출하세요.';
+  try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(people, items, passing?'':$('note').value.trim()); S.ls.set('mo_people',people);
+    $('doneTitle').textContent=`${people.join(', ')}님, 제출됐어요`; $('doneText').textContent=(items.length?tally(items.map(label)):'이번엔 안 마시는 걸로 적어 뒀어요')+(own?' · 사비 구매':'')+' · 바꾸려면 같은 기기에서 같은 이름을 골라 다시 제출하세요.';
     pick=[]; $('note').value=''; bar(); $('sheet').close(); $('done').showModal();
   } catch(x){ $('err').textContent=why(x) } finally { $('send').disabled=false; $('send').textContent='제출하기' } });
 
 /* 취합 화면: 주소 끝이 #admin 또는 #admin-<열쇠> */
 const key = () => location.hash.slice(7);
-let data = { open:true, orders:[] }, bought = new Set(S.ls.get('mo_bought', []));
+let data = { open:true, roster:[], orders:[] }, bought = new Set(S.ls.get('mo_bought', []));
 function groups(){ const g=new Map(); for(const o of data.orders) for(const i of o.items||[]){ const k=`${i.t||''}|${i.n}`; if(!g.has(k)) g.set(k,{...i,k,who:[]}); g.get(k).who.push(o.name+(o.note?` (${o.note})`:'')); } return [...g.values()].sort((a,b)=>b.who.length-a.who.length||a.n.localeCompare(b.n,'ko')); }
-const allIds = () => data.orders.flatMap(o=>(o.items||[]).map(i=>i.id));
-function summary(){ const g=groups(), p=data.orders.filter(o=>!o.items?.length).map(o=>o.name); return `DS2 메뉴 취합 (총 ${g.reduce((s,x)=>s+x.who.length,0)}개)\n`+g.map(x=>`* ${label(x)} ${x.who.length}개 (${cost(Array(x.who.length).fill(x.id))}): ${x.who.join(', ')}`).join('\n')+`\n* 예상 금액: ${cost(allIds())} (삼성중앙역점 기준 참고가)`+(p.length?`\n* 안 마심: ${p.join(', ')}`:''); }
+const ids = o => (o.items||[]).map(i=>i.id), own = o => isOver(ids(o), o.people.length), done = () => data.roster.filter(n=>data.orders.some(o=>o.people.includes(n))), left = () => data.roster.filter(n=>!done().includes(n));
+const split = v => cost(data.orders.filter(o=>own(o)===v).flatMap(ids)), hasOwn = () => data.orders.some(own), allIds = () => data.orders.flatMap(o=>(o.items||[]).map(i=>i.id));
+function summary(){ const g=groups(), p=data.orders.filter(o=>!o.items?.length).map(o=>o.name); return `DS2 메뉴 취합 (총 ${g.reduce((s,x)=>s+x.who.length,0)}개)\n`+g.map(x=>`* ${label(x)} ${x.who.length}개 (${cost(Array(x.who.length).fill(x.id))}): ${tally(x.who)}`).join('\n')+`\n* 예상 금액: ${cost(allIds())} (삼성중앙역점 기준 참고가)`+(hasOwn()?`\n* 지원으로 살 금액: ${split(false)}\n* 사비 구매: ${data.orders.filter(own).map(o=>`${o.name} ${cost(ids(o))}`).join(' / ')}`:'')+(left().length?`\n* 아직 안 낸 사람: ${left().join(', ')}`:'')+(p.length?`\n* 안 마심: ${p.join(', ')}`:''); }
 function drawAdmin(){ const g=groups(), O=[...data.orders].sort((a,b)=>a.name.localeCompare(b.name,'ko')), total=g.reduce((s,x)=>s+x.who.length,0);
-  $('admin').innerHTML=`<h1>주문 취합</h1><div class="stats"><div><b>${O.length}/${CONFIG.people}</b><span>제출한 사람</span></div><div><b>${total}</b><span>살 개수</span></div><div><b>${g.length}</b><span>메뉴 종류</span></div></div>
-  <p class="cost">예상 금액 <b>${cost(allIds())}</b><small>삼성중앙역점 기준 참고가예요. 샷 추가 같은 옵션 금액은 빠져 있어요.</small></p>
+  $('admin').innerHTML=`<h1>주문 취합</h1><div class="stats"><div><b>${done().length}/${data.roster.length}</b><span>제출한 사람</span></div><div><b>${total}</b><span>살 개수</span></div><div><b>${g.length}</b><span>메뉴 종류</span></div></div>
+  <p class="cost">예상 금액 <b>${cost(allIds())}</b>${hasOwn()?`<span>지원 ${split(false)} · 사비 구매 ${split(true)}</span>`:''}<small>삼성중앙역점 기준 참고가예요. 샷 추가 같은 옵션 금액은 빠져 있어요.</small></p>
+  ${left().length?`<p class="left"><b>아직 안 낸 사람 ${left().length}명</b> ${esc(left().join(', '))}</p>`:''}
   <div class="tools"><button class="main" data-a="copy">주문 목록 복사</button><button data-a="open">${data.open?'주문 마감하기':'다시 주문받기'}</button><button data-a="load">새로고침</button><button data-a="clear">전체 비우기</button></div>
-  <div class="cols"><section class="buy"><h2>사올 목록</h2>${g.map(x=>`<label><input type="checkbox" data-k="${esc(x.k)}" ${bought.has(x.k)?'checked':''}>${byId.has(x.id)?pic(byId.get(x.id)):''}<span class="t"><b>${nm(x)}</b><small>${ptext(x.id)}${price(x.id)&&x.who.length>1?` × ${x.who.length} = ${won(price(x.id)*x.who.length)}`:''}</small><small>${esc(x.who.join(', '))}</small></span><strong>${x.who.length}</strong></label>`).join('')||'<p class="none">아직 주문이 없어요.</p>'}</section>
-  <section><h2>사람별 주문</h2><ul class="who">${O.map(o=>`<li><div><b>${esc(o.name)}</b><small>${o.items?.length?o.items.map(nm).join(', ')+' · '+cost(o.items.map(i=>i.id)):'안 마심'}${o.note?' · '+esc(o.note):''}</small></div><button class="del" data-n="${esc(o.name)}">삭제</button></li>`).join('')||'<li class="none">제출한 사람이 없어요.</li>'}</ul></section></div>`; }
+  <div class="cols"><section class="buy"><h2>사올 목록</h2>${g.map(x=>`<label><input type="checkbox" data-k="${esc(x.k)}" ${bought.has(x.k)?'checked':''}>${byId.has(x.id)?pic(byId.get(x.id)):''}<span class="t"><b>${nm(x)}</b><small>${ptext(x.id)}${price(x.id)&&x.who.length>1?` × ${x.who.length} = ${won(price(x.id)*x.who.length)}`:''}</small><small>${esc(tally(x.who))}</small></span><strong>${x.who.length}</strong></label>`).join('')||'<p class="none">아직 주문이 없어요.</p>'}</section>
+  <section><h2>사람별 주문</h2><ul class="who">${O.map(o=>`<li><div><b>${esc(o.name)}</b><small>${o.items?.length?tally(o.items.map(nm))+' · '+cost(ids(o))+(own(o)?' · <em>사비 구매</em>':''):'안 마심'}${o.note?' · '+esc(o.note):''}</small></div><button class="del" data-n="${esc(o.name)}">삭제</button></li>`).join('')||'<li class="none">제출한 사람이 없어요.</li>'}</ul></section></div>`; }
 async function load(){ if(adminBusy) return; try{ data=await S.list(key()); drawAdmin(); }catch(e){ $('admin').innerHTML=`<h1>주문 취합</h1><p class="none">${e.message==='bad_key'?'취합 주소가 맞지 않아요. 받은 주소를 끝까지 붙여 넣었는지 확인해 주세요.':'주문을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.'}</p>`; } }
 $('admin').addEventListener('change', e=>{ const k=e.target.dataset.k; if(!k) return; e.target.checked?bought.add(k):bought.delete(k); S.ls.set('mo_bought',[...bought]); });
 $('admin').addEventListener('click', async e=>{ const b=e.target.closest('button'); if(!b) return; const {a,n}=b.dataset;
@@ -70,5 +83,5 @@ $('admin').addEventListener('click', async e=>{ const b=e.target.closest('button
 async function route(){ const ad=/^#admin(-|$)/.test(location.hash); $('admin').hidden=!ad; $('shop').hidden=ad; clearInterval(timer); bar(); scrollTo(0,0);
   if(ad){ load(); timer=setInterval(()=>document.hidden||load(),10000); $('state').textContent='취합 화면'+(S.demo?' (시험 모드)':''); }
   else { try{ isOpen=await S.status() }catch{} $('state').textContent=(isOpen?'주문받는 중':'주문 마감')+(S.demo?' (시험 모드)':''); } }
-addEventListener('hashchange', route); filters(); list(); route();
+addEventListener('hashchange', route); filters(); list(); route(); names();
 }
