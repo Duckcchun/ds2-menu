@@ -9,6 +9,9 @@ const pic = m => `<img src="${esc(m.img)}" alt="" loading="lazy" referrerpolicy=
 let roster = [], people = [], mine = [], pool = { spend:0, eat:0, pass:0 }, editing = S.ls.get('mo_edit', null), sure = false;
 let pick = S.ls.get('mo_pick', []).filter(i=>byId.has(i)), sel = new Set(), page = 1, passing = false, isOpen = true, timer, adminBusy = false;
 const SIZE = 20, cats = [...new Set(M.map(m=>m.c))];
+// 많이 찾는 기본 메뉴를 맨 앞에 (나머지는 공식 홈페이지 순서 그대로)
+const TOP = ['ICE 아메리카노','HOT 아메리카노','ICE 카페라떼','HOT 카페라떼','ICE 바닐라라떼','HOT 바닐라라떼','ICE 할메가커피','ICE 메가리카노','ICE 카페모카','ICE 카라멜마끼아또','ICE 연유라떼','ICE 큐브라떼','ICE 콜드브루오리지널','ICE 디카페인 아메리카노','ICE 복숭아아이스티','ICE 딸기라떼','ICE 아이스초코','ICE 레몬에이드','ICE 쿠키프라페','ICE 플레인퐁크러쉬'];
+const rank = m => { const i=TOP.indexOf(label(m)); return i<0 ? TOP.length : i; }; M.sort((a,b)=>rank(a)-rank(b));
 const box = (v,on,t) => `<label class="checkbox"><input type="checkbox" value="${esc(v)}" ${on?'checked':''}><span class="mark"></span>${esc(t)}</label>`;
 const tally = a => [...new Set(a)].map(x=>{ const c=a.filter(y=>y===x).length; return c>1 ? `${x} ×${c}` : x; }).join(', ');
 function filters(){ $('cats').innerHTML = box('', !sel.size, '전체 상품보기') + cats.map(c=>box(c, sel.has(c), c)).join(''); }
