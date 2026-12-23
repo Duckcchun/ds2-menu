@@ -4,9 +4,9 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c=>`&#${c.charCodeAt(0)};`), 
 const nm = m => (m.t ? `<span class="${m.t==='HOT'?'HOTt':'ICEt'}">${m.t==='HOT'?'HOT':'ICE'}</span> ` : '') + esc(m.n);
 const won = n => n.toLocaleString('ko-KR')+'원', price = i => window.PRICES[i], ptext = i => price(i) ? won(price(i)) : '가격 확인 필요';
 const cost = ids => { const no = ids.filter(i=>!price(i)).length, s = ids.reduce((a,i)=>a+(price(i)||0),0); return (s||!no ? won(s) : '')+(no ? `${s?' + ':''}가격 확인 필요 ${no}개` : ''); };
-const known = ids => ids.reduce((a,i)=>a+(price(i)||0),0), basic = n => n*CONFIG.support, bonus = n => Math.min(free()-Math.min(0,pool), n*CONFIG.extra), limit = n => basic(n)+bonus(n), isOver = (ids,n) => known(ids)>limit(n); // 지원 한도를 넘으면 주문 전체가 개인 결제
+const known = ids => ids.reduce((a,i)=>a+(price(i)||0),0), basic = n => n*CONFIG.support, limit = n => S.limitOf(rest(), n, S.floorOf(replaced(), people.length?people:[''])), isOver = (ids,n) => known(ids)>limit(n); // 지원 한도를 넘으면 주문 전체가 개인 결제
 const pic = m => `<img src="${esc(m.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
-let roster = [], people = [], mine = [], pool = 0, editing = S.ls.get('mo_edit', null), sure = false;
+let roster = [], people = [], mine = [], pool = { spend:0, eat:0, pass:0 }, editing = S.ls.get('mo_edit', null), sure = false;
 let pick = S.ls.get('mo_pick', []).filter(i=>byId.has(i)), sel = new Set(), page = 1, passing = false, isOpen = true, timer, adminBusy = false;
 const SIZE = 20, cats = [...new Set(M.map(m=>m.c))];
 const box = (v,on,t) => `<label class="checkbox"><input type="checkbox" value="${esc(v)}" ${on?'checked':''}><span class="mark"></span>${esc(t)}</label>`;
@@ -19,10 +19,11 @@ function list(){
   const from = Math.max(1, Math.min(page-3, last-6)), P = (p,t,on) => `<button data-p="${p}" ${on?'aria-current="page"':''}>${t}</button>`;
   $('pages').innerHTML = last<2 ? '' : P(1,'처음') + Array.from({length:Math.min(7,last)},(_,i)=>from+i).map(p=>P(p,p,p===page)).join('') + P(Math.min(last,page+1),'다음') + P(last,'마지막');
 }
-// 지금 쓸 수 있는 여유: 바꾸려는 내 주문이 남기거나 쓴 몫은 빼고 계산
-function free(){ return mine.filter(o=>o.name===editing||o.people.some(n=>people.includes(n))).reduce((s,o)=>s-o.gives+o.uses, pool); }
-const limitText = n => won(limit(n))+(bonus(n)>0 ? ` (기본 ${won(basic(n))} + 여유 ${won(bonus(n))})` : bonus(n)<0 ? ` (다른 분이 먼저 쓴 ${won(-bonus(n))} 제외)` : '');
-function showPool(){ const b=Math.max(0,Math.min(pool,CONFIG.extra)); $('pool').innerHTML = `지금 1명 지원 한도 <b>${won(CONFIG.support+b)}</b><small>${b ? `기본 ${won(CONFIG.support)} + 함께 쓰는 여유 ${won(b)}` : '누가 한도보다 싸게 고르면 남은 만큼 올라가요'}</small>`; if($('sheet').open) sumUp(); }
+// 바꾸려는 내 주문은 빼고 한도를 계산
+const replaced = () => mine.filter(o=>o.name===editing||o.people.some(n=>people.includes(n)));
+function rest(){ const t={...pool}; for(const o of replaced()){ t.spend-=o.spend; t[o.pass?'pass':'eat']-=o.people.length; } return t; }
+const limitText = n => won(limit(n));
+function showPool(){ $('pool').innerHTML = `지금 1명 지원 한도 <b>${won(S.limitOf(pool,1,CONFIG.support))}</b><small>남은 예산을 아직 안 낸 분들끼리 똑같이 나눈 금액이에요</small>`; if($('sheet').open) sumUp(); }
 async function loadPool(){ try{ pool = await S.pool(); showPool(); }catch{} }
 const what = o => o.items?.length ? tally(o.items.map(label)) : '안 마실래요', owned = o => what(o)+(o.own?' · 개인 결제':'');
 function tip(){ const n=pick.length, m=!n && !editing && mine.length; $('tip').hidden = !$('admin').hidden || (!n && !editing && !m && $('filter').getBoundingClientRect().top<innerHeight*.6);
@@ -75,13 +76,13 @@ $('form').addEventListener('submit', async e=>{ e.preventDefault(); const agreed
   if(!n){ return fail('이름을 골라 주세요.'); }
   if(!passing && !pick.length) return fail('메뉴를 골라 주세요.');
   if(!passing && pick.length>n*CONFIG.max){ return fail(`한 사람당 ${CONFIG.max}개까지 주문할 수 있어요.`); }
-  const askOwn = late => { $('overText').innerHTML=`${bonus(n)<0?'남겼던 금액을 다른 분이 이미 썼어요.<br>':late?'방금 다른 분이 여유 금액을 먼저 썼어요.<br>':''}지금 ${n}명 지원 한도는 ${won(limit(n))}인데<br>고른 메뉴는 ${won(known(pick))}이에요.<br>한도를 넘으면 주문 전체를<br>개인 결제로 구매해야 해요.<br>이대로 주문할까요?`; $('over').showModal(); };
+  const askOwn = late => { $('overText').innerHTML=`${limit(n)<basic(n)?'전에 남긴 금액은 다른 분들 한도에 나눠졌어요.<br>':late?'방금 다른 주문이 들어와서 한도가 바뀌었어요.<br>':''}지금 ${n}명 지원 한도는 ${won(limit(n))}인데<br>고른 메뉴는 ${won(known(pick))}이에요.<br>한도를 넘으면 주문 전체를<br>개인 결제로 구매해야 해요.<br>이대로 주문할까요?`; $('over').showModal(); };
   if(!passing && !agreed && isOver(pick,n)) return askOwn();
   $('send').disabled=true; $('send').textContent='제출 중…'; $('err').textContent='';
   try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(people, items, passing?'':$('note').value.trim(), editing, agreed); const changed=editing; 
     $('doneTitle').textContent=`${people.join(', ')}님, ${changed?'주문을 바꿨어요':'제출됐어요'}`; const who=[...people]; const text=items.length?tally(items.map(label)):'이번엔 안 마시는 걸로 적어 뒀어요';
     stopEdit(); await refresh(); const o=mine.find(o=>o.people.includes(who[0]));
-    $('doneText').textContent=text+(o?.own?' · 개인 결제':o?.uses?` · 여유 ${won(o.uses)} 써서 모두 지원돼요`:o?.gives?` · 남은 ${won(o.gives)}은 다른 분 한도에 보태져요`:'')+' · 바꾸려면 오른쪽 아래 주문 변경 버튼을 누르세요.'; $('sheet').close(); $('done').showModal();
+    $('doneText').textContent=text+(o?.own?' · 개인 결제':o&&!o.pass&&o.spend<basic(o.people.length)?` · 남은 ${won(basic(o.people.length)-o.spend)}은 다른 분들 한도에 나눠져요`:'')+' · 바꾸려면 오른쪽 아래 주문 변경 버튼을 누르세요.'; $('sheet').close(); $('done').showModal();
   } catch(x){ if(x.message==='over'){ await refresh(); askOwn(true); } else fail(why(x)) } finally { $('send').disabled=false; $('send').textContent=sendText() } });
 
 /* 취합 화면: 주소 끝이 #admin 또는 #admin-<열쇠> */
@@ -93,11 +94,11 @@ const split = v => cost(data.orders.filter(o=>own(o)===v).flatMap(ids)), hasOwn 
 function summary(){ const g=groups(), p=data.orders.filter(o=>!o.items?.length).map(o=>o.name); return `DS2 메뉴 취합 (총 ${g.reduce((s,x)=>s+x.who.length,0)}개)\n`+g.map(x=>`* ${label(x)} ${x.who.length}개 (${cost(Array(x.who.length).fill(x.id))}): ${tally(x.who)}`).join('\n')+`\n* 예상 금액: ${cost(allIds())} (삼성중앙역점 기준 참고가)`+(hasOwn()?`\n* 지원 금액: ${split(false)}\n* 개인 결제: ${data.orders.filter(own).map(o=>`${o.name} ${cost(ids(o))}`).join(' / ')}`:'')+(left().length?`\n* 아직 안 낸 사람: ${left().join(', ')}`:'')+(p.length?`\n* 안 마심: ${p.join(', ')}`:''); }
 function drawAdmin(){ const g=groups(), O=[...data.orders].sort((a,b)=>a.name.localeCompare(b.name,'ko')), total=g.reduce((s,x)=>s+x.who.length,0);
   $('admin').innerHTML=`<h1>주문 취합</h1><div class="stats"><div><b>${done().length}/${data.roster.length}</b><span>제출한 사람</span></div><div><b>${total}</b><span>살 개수</span></div><div><b>${g.length}</b><span>메뉴 종류</span></div></div>
-  <p class="cost">예상 금액 <b>${cost(allIds())}</b><span>지원 ${split(false)}${hasOwn()?` · 개인 결제 ${split(true)}`:''} · ${data.pool<0?'모자란 금액':'남은 여유'} ${won(Math.abs(data.pool))}</span><small>삼성중앙역점 기준 참고가예요. 샷 추가 같은 옵션 금액은 빠져 있어요.</small></p>
+  <p class="cost">예상 금액 <b>${cost(allIds())}</b><span>지원 ${split(false)}${hasOwn()?` · 개인 결제 ${split(true)}`:''} / 전체 예산 ${won(basic(CONFIG.head))}</span><span>지금 1명 지원 한도 ${won(CONFIG.support+data.pool)}</span><small>삼성중앙역점 기준 참고가예요. 샷 추가 같은 옵션 금액은 빠져 있어요.</small></p>
   ${left().length?`<p class="left"><b>아직 안 낸 사람 ${left().length}명</b> ${esc(left().join(', '))}</p>`:''}
   <div class="tools"><button class="main" data-a="copy">주문 목록 복사</button><button data-a="open">${data.open?'주문 마감하기':'다시 주문받기'}</button><button data-a="load">새로고침</button><button data-a="clear">전체 비우기</button></div>
   <div class="cols"><section class="buy"><h2>사올 목록</h2>${g.map(x=>`<label><input type="checkbox" data-k="${esc(x.k)}" ${bought.has(x.k)?'checked':''}>${byId.has(x.id)?pic(byId.get(x.id)):''}<span class="t"><b>${nm(x)}</b><small>${ptext(x.id)}${price(x.id)&&x.who.length>1?` × ${x.who.length} = ${won(price(x.id)*x.who.length)}`:''}</small><small>${esc(tally(x.who))}</small></span><strong>${x.who.length}</strong></label>`).join('')||'<p class="none">아직 주문이 없어요.</p>'}</section>
-  <section><h2>사람별 주문</h2><ul class="who">${O.map(o=>`<li><div><b>${esc(o.name)}</b><small>${o.items?.length?tally(o.items.map(nm))+' · '+cost(ids(o))+(own(o)?' · <em>개인 결제</em>':o.uses?` · 여유 ${won(o.uses)} 사용`:''):'안 마심'}${o.note?' · '+esc(o.note):''}</small></div><button class="del" data-n="${esc(o.name)}">삭제</button></li>`).join('')||'<li class="none">제출한 사람이 없어요.</li>'}</ul></section></div>`; }
+  <section><h2>사람별 주문</h2><ul class="who">${O.map(o=>`<li><div><b>${esc(o.name)}</b><small>${o.items?.length?tally(o.items.map(nm))+' · '+cost(ids(o))+(own(o)?' · <em>개인 결제</em>':''):'안 마심'}${o.note?' · '+esc(o.note):''}</small></div><button class="del" data-n="${esc(o.name)}">삭제</button></li>`).join('')||'<li class="none">제출한 사람이 없어요.</li>'}</ul></section></div>`; }
 async function load(){ if(adminBusy) return; try{ data=await S.list(key()); drawAdmin(); }catch(e){ $('admin').innerHTML=`<h1>주문 취합</h1><p class="none">${e.message==='bad_key'?'취합 주소가 맞지 않아요. 받은 주소를 끝까지 붙여 넣었는지 확인해 주세요.':'주문을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.'}</p>`; } }
 $('admin').addEventListener('change', e=>{ const k=e.target.dataset.k; if(!k) return; e.target.checked?bought.add(k):bought.delete(k); S.ls.set('mo_bought',[...bought]); });
 $('admin').addEventListener('click', async e=>{ const b=e.target.closest('button'); if(!b) return; const {a,n}=b.dataset;
