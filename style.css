@@ -38,6 +38,7 @@ header{position:fixed;inset:0 0 auto;z-index:5;background:#fff;height:81px;paddi
 #sum small{display:block;font-size:13px;font-weight:400;color:var(--mute)}#sum.over b,.who em{color:#b8200f;font-style:normal;font-weight:700}
 #over,#done{text-align:center}#over h2{border:0;padding:0}#overText{margin:8px 0 22px;color:var(--mute);line-height:1.6}.alt{width:100%;min-height:52px;margin-top:8px;border:1px solid #e0e0e0;border-radius:4px;font-weight:400;font-size:16px}
 #tip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#whichList .alt{padding:10px 14px;text-align:left}#whichList small{display:block;font-size:13px;color:var(--mute)}
+#pool{border-top:1px solid var(--line);margin-top:12px;padding-top:14px;font-size:14px;font-weight:400}#pool b{font-size:18.2px}#pool small{display:block;font-size:12.6px;font-weight:300;color:var(--mute)}
 .cost span{display:block}.left{margin-top:14px}
 .empty{grid-column:1/-1;text-align:center;padding:60px 0}
 #pages{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin-top:30px}#pages button{height:36px;padding:0 16px;border:1px solid #e0e0e0;border-radius:4px}#pages [aria-current]{background:var(--y);border-color:var(--y)}
