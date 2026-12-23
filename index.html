@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>DS2 메뉴 취합</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fdd000'/><path d='M9 9h14l-2 16H11z' fill='%231c1c1b'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Roboto:wght@900&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><a href="#" class="logo"><img src="https://img.mega-mgccoffee.com/megahp/common/img/new_logo.png" alt="메가MGC커피"></a><span class="team">DS2 메뉴 취합</span><span id="state"></span>
+ <span class="sns"><a href="https://blog.naver.com/mega_mgc_coffee"><img src="https://img.mega-mgccoffee.com/megahp/common/img/sns/sns_blog.png" alt="공식 블로그"></a><a href="https://www.facebook.com/mega.mgc.coffee.official"><img src="https://img.mega-mgccoffee.com/megahp/common/img/sns/sns_facebook.png" alt="공식 페이스북"></a><a href="https://www.instagram.com/mega.mgc.coffee_official/"><img src="https://img.mega-mgccoffee.com/megahp/common/img/sns/sns_instagram.png" alt="공식 인스타그램"></a><a href="https://smartstore.naver.com/megamgccoffee"><img src="https://img.mega-mgccoffee.com/megahp/common/img/sns/sns_smartstore.png" alt="공식 스마트스토어"></a></span>
+ <button id="menuOpen" aria-label="전체 메뉴 열기"><i></i></button></header>
+<nav id="nav"><button id="menuClose" class="mx" aria-label="닫기"></button><img src="https://img.mega-mgccoffee.com/megahp/common/img/logo_w.png" alt="">
+ <dl><dt>메뉴소개</dt><dd><button data-go="all">전체메뉴</button><button data-go="1">음료</button><button data-go="2">푸드</button></dd></dl>
+ <dl><dt>내 주문</dt><dd><button data-go="cart">고른 메뉴 제출하기</button><button data-go="pass">이번엔 안 마실래요</button></dd></dl></nav>
+<main id="shop">
+ <section class="hero"><p>MEGA MENU</p><h1>ALL MENU</h1><ul><li>홈</li><li>메뉴소개</li><li>전체메뉴</li></ul></section>
+ <section class="say">행복을 선사하는 <b>다양한 음료</b><br>음료와 잘 어울리는 <b>다양한 디저트</b></section>
+ <div class="wrap">
+  <section class="promo"><div><p class="lead">메가MGC커피 달나라점 신메뉴</p><h2>목표는 우주정복</h2><p class="txt">딸기 가득 딸기라떼와 딸기라떼 밀크프라페,<br>아몬드크림으로 더 고소하고 진해진 하우스밀크 라떼까지!</p></div><img src="https://img.mega-mgccoffee.com/megahp/common/img/menu01_1_all_20261210.jpg" alt="목표는 우주정복 신메뉴 배너"></section>
+  <p class="lead mid">메가MGC커피의 엄선된 메뉴</p><h2 class="robo">MEGA MENU</h2><p class="notice">※메뉴 이미지는 연출컷이라 실물과 다를 수 있습니다.</p>
+  <div class="filter" id="filter"><div class="ft"><b>분류보기</b><input id="q" type="search" placeholder="메뉴 이름 검색" aria-label="메뉴 이름 검색"></div><div id="cats"></div></div>
+  <ul id="list"></ul><div id="pages"></div>
+  <button id="pass">이번엔 안 마실래요</button>
+ </div>
+</main>
+<main id="admin" hidden></main>
+<footer><div class="strip"><a href="https://www.mega-mgccoffee.com/menu/">공식 홈페이지 메뉴</a><a href="https://www.mega-mgccoffee.com/store/find/">매장찾기</a></div>
+ <div class="foot"><img src="https://img.mega-mgccoffee.com/megahp/common/img/logo_w.png" alt=""><p><b>팀 내부 주문 취합용 비공식 페이지</b> 메가MGC커피가 운영하는 사이트가 아니며, 여기서 결제되지 않아요.<br>로고·메뉴 이름·사진 출처: 메가MGC커피 공식 홈페이지. 실제 판매 메뉴는 매장마다 다를 수 있어요.</p></div></footer>
+<button id="tip" hidden></button>
+<button id="quick"><img src="https://img.mega-mgccoffee.com/megahp/common/img/quick_img.png" alt=""><span id="quickText">QUICK</span></button>
+<dialog id="sheet"><form id="form"><button type="button" class="mx" id="close" aria-label="닫기"></button>
+ <h2 id="sheetTitle" tabindex="-1" autofocus>주문 확인</h2><ul id="cart"></ul>
+ <label for="name">이름</label><input id="name" maxlength="20" autocomplete="name" placeholder="예: 홍길동" required>
+ <label for="note">요청사항 (선택)</label><input id="note" maxlength="100" placeholder="예: 샷 추가, 덜 달게">
+ <p id="err" role="alert"></p><button class="go" id="send">제출하기</button></form></dialog>
+<dialog id="done"><div class="ok">✓</div><h2 id="doneTitle"></h2><p id="doneText"></p><button class="go" id="again">확인</button></dialog>
+<script src="config.js"></script><script src="menu.js"></script><script src="store.js"></script><script src="app.js"></script>
+</body></html>
