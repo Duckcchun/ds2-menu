@@ -9,10 +9,11 @@ window.Store = (() => {
   return { ls, demo,
     async status(){ return demo ? open() : rpc('mega_status', {}) },
     async roster(){ return demo ? TEST : rpc('mega_roster', {}) },
-    async submit(people, items, note){
-      if (!demo) return rpc('mega_submit_group', { p_people:people, p_items:items, p_note:note, p_token:token });
+    async mine(){ return demo ? rows().filter(x=>x.token===token) : rpc('mega_my_orders', { p_token:token }) },
+    async submit(people, items, note, old){
+      if (!demo) return rpc(old ? 'mega_change_order' : 'mega_submit_group', { ...(old && { p_old:old }), p_people:people, p_items:items, p_note:note, p_token:token });
       if (!open()) throw Error('closed');
-      const a = rows(), hit = a.filter(x=>x.people.some(p=>people.includes(p)));
+      const a = rows().filter(x=>!(old && x.name===old && x.token===token)), hit = a.filter(x=>x.people.some(p=>people.includes(p)));
       if (hit.some(x=>x.token!==token)) throw Error('name_taken'); if (hit.some(x=>x.people.some(p=>!people.includes(p)))) throw Error('partial');
       ls.set('mo_demo', [...a.filter(x=>!hit.includes(x)), { name:people.join(', '), people, items, note, token, at:new Date().toISOString() }]); },
     async list(key){ return demo ? { open:open(), roster:TEST, orders:rows() } : rpc('mega_admin_list', { p_key:key }) },

@@ -6,7 +6,7 @@ const won = n => n.toLocaleString('ko-KR')+'원', price = i => window.PRICES[i],
 const cost = ids => { const no = ids.filter(i=>!price(i)).length, s = ids.reduce((a,i)=>a+(price(i)||0),0); return (s||!no ? won(s) : '')+(no ? `${s?' + ':''}가격 확인 필요 ${no}개` : ''); };
 const known = ids => ids.reduce((a,i)=>a+(price(i)||0),0), limit = n => n*CONFIG.support, isOver = (ids,n) => known(ids)>limit(n); // 지원 한도를 넘으면 주문 전체가 개인 결제
 const pic = m => `<img src="${esc(m.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
-let roster = [], people = [], sent = S.ls.get('mo_sent', []), sure = false;
+let roster = [], people = [], mine = [], editing = S.ls.get('mo_edit', null), sure = false;
 let pick = S.ls.get('mo_pick', []).filter(i=>byId.has(i)), sel = new Set(), page = 1, passing = false, isOpen = true, timer, adminBusy = false;
 const SIZE = 20, cats = [...new Set(M.map(m=>m.c))];
 const box = (v,on,t) => `<label class="checkbox"><input type="checkbox" value="${esc(v)}" ${on?'checked':''}><span class="mark"></span>${esc(t)}</label>`;
@@ -19,21 +19,31 @@ function list(){
   const from = Math.max(1, Math.min(page-3, last-6)), P = (p,t,on) => `<button data-p="${p}" ${on?'aria-current="page"':''}>${t}</button>`;
   $('pages').innerHTML = last<2 ? '' : P(1,'처음') + Array.from({length:Math.min(7,last)},(_,i)=>from+i).map(p=>P(p,p,p===page)).join('') + P(Math.min(last,page+1),'다음') + P(last,'마지막');
 }
-function tip(){ $('tip').hidden = !$('admin').hidden || (!pick.length && $('filter').getBoundingClientRect().top<innerHeight*.6); $('tip').textContent = pick.length ? `${pick.length}개 골랐어요. 눌러서 제출하세요` : '메뉴 고르러 가기'; }
+const what = o => o.items?.length ? tally(o.items.map(label)) : '안 마실래요';
+function tip(){ const n=pick.length, m=!n && !editing && mine.length; $('tip').hidden = !$('admin').hidden || (!n && !editing && !m && $('filter').getBoundingClientRect().top<innerHeight*.6);
+  $('tip').textContent = editing ? '주문 변경 중이에요. 눌러서 저장하세요' : n ? `${n}개 골랐어요. 눌러서 제출하세요` : m ? `제출 완료 · ${mine.length>1 ? `주문 ${mine.length}건` : what(mine[0])}` : '메뉴 고르러 가기'; }
 addEventListener('scroll', tip, {passive:true});
-function bar(){ S.ls.set('mo_pick', pick); $('quick').hidden = !$('admin').hidden; $('quick').classList.toggle('on', !!pick.length); $('quickText').textContent = pick.length ? `주문 ${pick.length}` : 'QUICK';
+function bar(){ S.ls.set('mo_pick', pick); S.ls.set('mo_edit', editing); $('quick').hidden = !$('admin').hidden; $('quick').classList.toggle('on', !!(pick.length||editing||mine.length)); $('quickText').textContent = editing ? `변경 ${pick.length}` : pick.length ? `주문 ${pick.length}` : mine.length ? (isOpen ? '주문 변경' : '주문 마감') : 'QUICK';
   tip();
   document.querySelectorAll('#list li[data-id]').forEach(l=>l.querySelector('.card').setAttribute('aria-pressed', pick.includes(l.dataset.id))); }
 function detail(li){ document.querySelector('.modal')?.remove(); const m=byId.get(li.dataset.id);
   li.insertAdjacentHTML('beforeend', `<div class="modal" role="dialog" aria-label="${esc(m.n)}"><div class="up"><button class="mx" aria-label="닫기"></button><h3>${esc(m.n)}</h3><p class="en">${esc(m.e)}</p><p><strong>${ptext(m.id)}</strong></p><p>${m.v.map(esc).join('<br>')}</p><p>${esc(m.d)}</p><p class="al">${esc(m.a)}</p></div><ul>${m.u.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`); li.querySelector('.mx').focus({preventScroll:true}); }
-function cart(){ $('sheetTitle').textContent = passing ? '이번엔 안 마셔요' : '주문 확인'; $('note').hidden = document.querySelector('label[for=note]').hidden = passing;
-  $('cart').innerHTML = passing ? '' : [...new Set(pick)].map(i=>`<li>${pic(byId.get(i))}<span>${nm(byId.get(i))}<em>${ptext(i)}</em></span><div class="qty"><button type="button" data-id="${esc(i)}" data-d="-1" aria-label="${esc(byId.get(i).n)} 하나 빼기">−</button><b>${pick.filter(x=>x===i).length}</b><button type="button" data-id="${esc(i)}" data-d="1" aria-label="${esc(byId.get(i).n)} 하나 더하기">+</button></div></li>`).join(''); }
+function cart(){ $('sheetTitle').textContent = passing ? '이번엔 안 마셔요' : editing ? '주문 변경' : '주문 확인'; $('note').hidden = document.querySelector('label[for=note]').hidden = passing;
+  $('cart').innerHTML = passing ? '' : [...new Set(pick)].map(i=>`<li>${pic(byId.get(i))}<span>${nm(byId.get(i))}<em>${ptext(i)}</em></span><div class="qty"><button type="button" data-id="${esc(i)}" data-d="-1" aria-label="${esc(byId.get(i).n)} 하나 빼기">−</button><b>${pick.filter(x=>x===i).length}</b><button type="button" data-id="${esc(i)}" data-d="1" aria-label="${esc(byId.get(i).n)} 하나 더하기">+</button></div></li>`).join('') || '<li class="none">고른 메뉴가 없어요. 메뉴를 골라 주세요.</li>'; }
 function who(){ $('who').innerHTML = roster.map(n=>`<button type="button" aria-pressed="${people.includes(n)}">${esc(n)}</button>`).join('') || '<p>이름을 불러오는 중이에요…</p>'; }
 function sumUp(){ const n = people.length, o = !!n && isOver(pick,n); $('sum').classList.toggle('over', o); $('sum').innerHTML = passing ? '' : `예상 금액 ${cost(pick)}<small>${n ? `${n}명 지원 한도 ${won(limit(n))}${o ? ' · <b>개인 결제</b>' : ''}` : `1명당 ${won(CONFIG.support)}까지 지원돼요`}</small>`; }
-function again(){ const a=people.filter(n=>sent.includes(n)); $('dup').textContent = a.length ? `${a.join(', ')}님은 이 기기에서 제출한 적이 있어요. 다시 제출하면 전 주문은 지워지고 이번 주문으로 바뀌어요.` : ''; }
+function again(){ const a=people.filter(n=>mine.some(o=>o.name!==editing&&o.people.includes(n))); $('dup').textContent = a.length ? `${a.join(', ')}님은 이 기기에서 제출한 적이 있어요. 다시 제출하면 전 주문은 지워지고 이번 주문으로 바뀌어요.` : ''; }
 const fail = t => { $('err').textContent=t; $('err').scrollIntoView({block:'center'}); };
 async function names(){ try{ roster = await S.roster(); people = roster.filter(n=>people.includes(n)); who(); sumUp(); }catch{ $('who').innerHTML='<p>이름을 불러오지 못했어요. 창을 닫았다가 다시 열어 주세요.</p>'; } }
-function sheet(p){ passing = p; $('err').textContent = isOpen ? '' : '주문이 마감됐어요.'; $('send').disabled = !isOpen; cart(); who(); sumUp(); again(); if(!roster.length) names(); $('sheet').showModal(); }
+const sendText = () => editing ? '변경하기' : '제출하기';
+async function refresh(){ try{ [isOpen, mine] = await Promise.all([S.status(), S.mine()]); if(editing && !mine.some(o=>o.name===editing)){ editing=null; } }catch{} bar(); }
+function stopEdit(){ editing=null; pick=[]; people=[]; $('note').value=''; bar(); }
+function edit(o){ editing=o.name; pick=(o.items||[]).map(i=>i.id).filter(i=>byId.has(i)); people=[...o.people]; $('note').value=o.note||''; bar(); sheet(false); }
+async function act(){ if(pick.length||editing) return sheet(false); if(!mine.length) return $('filter').scrollIntoView(); await refresh(); if(!mine.length) return $('filter').scrollIntoView();
+  if(!isOpen){ $('doneTitle').textContent='주문이 마감됐어요'; $('doneText').textContent='내 주문: '+mine.map(o=>`${o.people.join(', ')} ${what(o)}`).join(' / '); return $('done').showModal(); }
+  if(mine.length===1) return edit(mine[0]);
+  $('whichList').innerHTML=mine.map((o,i)=>`<button type="button" class="alt" data-i="${i}"><b>${esc(o.people.join(', '))}</b><small>${esc(what(o))}</small></button>`).join(''); $('which').showModal(); }
+function sheet(p){ passing = p; $('more').hidden = !editing; $('send').textContent = sendText(); if(editing && !people.length) people=[...(mine.find(o=>o.name===editing)?.people||[])]; $('err').textContent = isOpen ? '' : '주문이 마감됐어요.'; $('send').disabled = !isOpen; cart(); who(); sumUp(); again(); if(!roster.length) names(); $('sheet').showModal(); }
 const pressIn = (id,f) => $(id).addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) f(b); });
 $('cats').addEventListener('change', e=>{ const v=e.target.value; v ? (sel.has(v)?sel.delete(v):sel.add(v)) : sel.clear(); if(sel.size===cats.length) sel.clear(); page=1; filters(); list(); });
 $('q').addEventListener('input', ()=>{page=1;list()});
@@ -44,25 +54,29 @@ $('list').addEventListener('click', e=>{ const li=e.target.closest('#list > li[d
 const nav = v => $('nav').classList.toggle('on', v);
 $('menuOpen').onclick = ()=>nav(true); $('menuClose').onclick = ()=>nav(false);
 $('nav').addEventListener('click', e=>{ const b=e.target.closest('[data-go]'); if(!b) return; nav(false); const g=b.dataset.go;
-  if(g==='pass') return sheet(true); if(g==='cart') return pick.length ? sheet(false) : $('filter').scrollIntoView();
+  if(g==='pass') return sheet(true); if(g==='cart') return act();
   sel=new Set(g==='all'?[]:M.filter(m=>m.g===+g).map(m=>m.c)); page=1; filters(); list(); $('filter').scrollIntoView(); });
 addEventListener('keydown', e=>{ if(e.key==='Escape'){ nav(false); document.querySelector('.modal')?.remove(); } });
-$('tip').onclick = $('quick').onclick = ()=> pick.length ? sheet(false) : $('filter').scrollIntoView();
-pressIn('cart', b=>{ const {id:i,d}=b.dataset; pick.splice(pick.indexOf(i), d==='1'?0:1, ...(d==='1'?[i]:[])); bar(); if(!pick.length) return $('sheet').close(); cart(); sumUp(); [...$('cart').querySelectorAll('button')].find(x=>x.dataset.id===i&&x.dataset.d===d)?.focus(); });
+$('tip').onclick = $('quick').onclick = act;
+$('addMenu').onclick = ()=>{ $('sheet').close(); $('filter').scrollIntoView(); }; $('undo').onclick = ()=>{ $('sheet').close(); stopEdit(); }; $('whichClose').onclick = ()=>$('which').close();
+pressIn('whichList', b=>{ $('which').close(); edit(mine[+b.dataset.i]); });
+document.addEventListener('visibilitychange', ()=>document.hidden || document.querySelector('dialog[open]') || refresh());
+pressIn('cart', b=>{ const {id:i,d}=b.dataset; pick.splice(pick.indexOf(i), d==='1'?0:1, ...(d==='1'?[i]:[])); bar(); if(!pick.length && !editing) return $('sheet').close(); cart(); sumUp(); [...$('cart').querySelectorAll('button')].find(x=>x.dataset.id===i&&x.dataset.d===d)?.focus(); });
 pressIn('who', b=>{ const n=b.textContent, on=!people.includes(n); if(!roster.includes(n)) return; people = roster.filter(x=>x===n ? on : people.includes(x)); b.setAttribute('aria-pressed', on); $('err').textContent=''; sumUp(); again(); });
 $('pass').onclick = ()=>sheet(true); $('close').onclick = ()=>$('sheet').close(); $('again').onclick = ()=>$('done').close();
 $('overBack').onclick = ()=>$('over').close(); $('overGo').onclick = ()=>{ $('over').close(); sure=true; $('form').requestSubmit(); };
 const why = e => ({ closed:'주문이 마감됐어요.', name_taken:'고른 사람 중에 다른 기기에서 이미 제출한 사람이 있어요. 바꾸려면 취합하는 사람에게 기존 주문을 지워 달라고 해 주세요.', partial:'여러 명이 같이 제출한 주문이에요. 그때 고른 사람을 모두 골라서 다시 제출해 주세요.' })[e.message] || '제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
 $('form').addEventListener('submit', async e=>{ e.preventDefault(); const agreed=sure, n=people.length; sure=false;
   if(!n){ return fail('이름을 골라 주세요.'); }
+  if(!passing && !pick.length) return fail('메뉴를 골라 주세요.');
   if(!passing && pick.length>n*CONFIG.max){ return fail(`한 사람당 ${CONFIG.max}개까지 주문할 수 있어요.`); }
   const own = !passing && isOver(pick,n);
   if(own && !agreed){ $('overText').innerHTML=`${n}명 지원 한도는 ${won(limit(n))}인데<br>고른 메뉴는 ${won(known(pick))}이에요.<br>한도를 넘으면 주문 전체를<br>개인 결제로 구매해야 해요.<br>이대로 주문할까요?`; $('over').showModal(); return; }
   $('send').disabled=true; $('send').textContent='제출 중…'; $('err').textContent='';
-  try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(people, items, passing?'':$('note').value.trim()); sent=[...new Set([...sent,...people])]; S.ls.set('mo_sent',sent);
-    $('doneTitle').textContent=`${people.join(', ')}님, 제출됐어요`; $('doneText').textContent=(items.length?tally(items.map(label)):'이번엔 안 마시는 걸로 적어 뒀어요')+(own?' · 개인 결제':'')+' · 바꾸려면 같은 기기에서 같은 이름을 골라 다시 제출하세요.';
-    pick=[]; people=[]; $('note').value=''; bar(); $('sheet').close(); $('done').showModal();
-  } catch(x){ fail(why(x)) } finally { $('send').disabled=false; $('send').textContent='제출하기' } });
+  try { const items = passing ? [] : pick.map(i=>({ id:i, n:byId.get(i).n, t:byId.get(i).t })); await S.submit(people, items, passing?'':$('note').value.trim(), editing); const changed=editing; 
+    $('doneTitle').textContent=`${people.join(', ')}님, ${changed?'주문을 바꿨어요':'제출됐어요'}`; $('doneText').textContent=(items.length?tally(items.map(label)):'이번엔 안 마시는 걸로 적어 뒀어요')+(own?' · 개인 결제':'')+' · 바꾸려면 오른쪽 아래 주문 변경 버튼을 누르세요.';
+    stopEdit(); await refresh(); $('sheet').close(); $('done').showModal();
+  } catch(x){ fail(why(x)) } finally { $('send').disabled=false; $('send').textContent=sendText() } });
 
 /* 취합 화면: 주소 끝이 #admin 또는 #admin-<열쇠> */
 const key = () => location.hash.slice(7);
@@ -86,6 +100,6 @@ $('admin').addEventListener('click', async e=>{ const b=e.target.closest('button
   adminBusy=false; try{ if(a==='open') await S.setOpen(key(),!data.open); if(n) await S.remove(key(),n); if(a==='clear'){ await S.remove(key(),null); bought.clear(); S.ls.set('mo_bought',[]); } }catch{} load(); });
 async function route(){ const ad=/^#admin(-|$)/.test(location.hash); $('admin').hidden=!ad; $('shop').hidden=ad; clearInterval(timer); bar(); scrollTo(0,0);
   if(ad){ load(); timer=setInterval(()=>document.hidden||load(),10000); $('state').textContent='취합 화면'+(S.demo?' (시험 모드)':''); }
-  else { try{ isOpen=await S.status() }catch{} $('state').textContent=(isOpen?'주문받는 중':'주문 마감')+(S.demo?' (시험 모드)':''); } }
+  else { await refresh(); $('state').textContent=(isOpen?'주문받는 중':'주문 마감')+(S.demo?' (시험 모드)':''); } }
 addEventListener('hashchange', route); filters(); list(); route(); names();
 }
